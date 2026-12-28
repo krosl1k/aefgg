@@ -12,35 +12,54 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.relauncher.ReflectionHelper;
 
+import net.minecraft.client.model.ModelBase;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 
-@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.0",
+@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.1",
      clientSideOnly = true, acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.12.2]", dependencies = "after:mw")
 public class RealWalk {
     public static final String MODID = "realwalk";
 
     @Mod.EventHandler
-    @SuppressWarnings({"unchecked", "rawtypes", "deprecation"})
+    @SuppressWarnings("rawtypes")
     public void postInit(FMLPostInitializationEvent event) {
         Map<String, RenderPlayer> skins = Minecraft.getMinecraft().getRenderManager().getSkinMap();
         for (Map.Entry<String, RenderPlayer> entry : skins.entrySet()) {
             RenderPlayer render = entry.getValue();
-            ReflectionHelper.setPrivateValue((Class) RenderLivingBase.class, (Object) render,
-                    new PosedPlayerModel("slim".equals(entry.getKey())), "field_77045_g", "mainModel");
+            try {
+                // поля ищем по типу, а не по имени: в собранной игре имена другие
+                field(ModelBase.class).set(render, new PosedPlayerModel("slim".equals(entry.getKey())));
+                replaceArmor(render, (List) field(List.class).get(render));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        MinecraftForge.EVENT_BUS.register(this);
+    }
 
-            List layers = (List) ReflectionHelper.getPrivateValue((Class) RenderLivingBase.class, (Object) render,
-                    "field_177097_h", "layerRenderers");
+    private static Field field(Class<?> type) {
+        for (Field f : RenderLivingBase.class.getDeclaredFields()) {
+            if (f.getType() == type && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        throw new IllegalStateException("RenderLivingBase: no field of type " + type.getName());
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void replaceArmor(RenderPlayer render, List layers) {
             for (int i = 0; i < layers.size(); i++) {
                 if (layers.get(i).getClass() == LayerBipedArmor.class) {
                     layers.set(i, new PosedArmorLayer(render));
                 }
             }
-        }
-        MinecraftForge.EVENT_BUS.register(this);
     }
 
     /** Покачивание корпуса по высоте: двигаем всю модель вместе с бронёй. */
@@ -62,3 +81,4 @@ public class RealWalk {
         GlStateManager.popMatrix();
     }
 }
+
