@@ -24,7 +24,7 @@ final class Guns {
         }
         if (!gun) return Type.NONE;
 
-        String path = id.getPath().toLowerCase(Locale.ROOT);
+        String path = id.getResourcePath().toLowerCase(Locale.ROOT);
         for (String part : RealWalkConfig.pistolNames) {
             if (path.contains(part)) return Type.PISTOL;
         }
