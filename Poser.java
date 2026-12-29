@@ -72,8 +72,8 @@ final class Poser {
         // лёгкий подсед на опорной ноге сразу после касания пяткой
         float load = Math.max(0F, MathHelper.sin(phase * 2F) * s.dir) * 0F;
 
-        float stride = (0.68F + 0.72F * s.run) * amount;
-        float bend = (1.05F + 1.25F * s.run) * amount;
+        float stride = (0.68F + 0.3F * s.run) * amount;
+        float bend = (1.05F + 0.8F * s.run) * amount;
         float kneeR = 0.05F + swingR * (float) Math.sqrt(swingR) * bend + (swingR == 0F ? load : 0F);
         float kneeL = 0.05F + swingL * (float) Math.sqrt(swingL) * bend + (swingL == 0F ? load : 0F);
 
