@@ -6,6 +6,7 @@ import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -19,10 +20,11 @@ import java.util.WeakHashMap;
 
 final class Poser {
     /** Частота шага. У Minecraft 0.6662: чем меньше, тем медленнее двигаются руки и ноги. */
-    static final float FREQ = 0.5F;
+    private static final float CHOP_TICKS = 11F;
+    static final float FREQ = 0.38F;
     /** Сколько тиков держать боевую стойку после последнего удара (20 тиков = 1 секунда). */
     private static final float GUARD_TICKS = 70F;
-    private static final class State { boolean placing; float age, run, gun, crouch, air, climb, fist, lastSwing, guardUntil, dir = 1F; int combo = -1, slash; float land, torch; boolean torchRight; Guns.Type last = Guns.Type.RIFLE; }
+    private static final class State { boolean placing; float age, run, gun, crouch, air, climb, fist, lastSwing, guardUntil, dir = 1F; int combo = -1, slash; float chop = -1F; float land, torch; boolean torchRight; Guns.Type last = Guns.Type.RIFLE; }
     private static final Map<EntityPlayer, State> STATES = new WeakHashMap<>();
 
     /** Вызывается после ванильной позы и поверх неё. */
@@ -68,7 +70,7 @@ final class Poser {
         float swingR = Math.max(0F, sin * s.dir);
         float swingL = Math.max(0F, -sin * s.dir);
         // лёгкий подсед на опорной ноге сразу после касания пяткой
-        float load = Math.max(0F, MathHelper.sin(phase * 2F) * s.dir) * 0.22F * amount * (1F - s.run);
+        float load = Math.max(0F, MathHelper.sin(phase * 2F) * s.dir) * 0F;
 
         float stride = (0.68F + 0.72F * s.run) * amount;
         float bend = (1.05F + 1.25F * s.run) * amount;
@@ -120,11 +122,19 @@ final class Poser {
             j.leftElbow.rotateAngleX = relaxed - Math.max(0F, -armStep) * 0.45F * amount;
         }
 
+        // убираем ванильное покачивание рук («дыхание»)
+        float breathZ = MathHelper.cos(age * 0.09F) * 0.05F + 0.05F;
+        float breathX = MathHelper.sin(age * 0.067F) * 0.05F;
+        m.bipedRightArm.rotateAngleZ -= breathZ;
+        m.bipedLeftArm.rotateAngleZ += breathZ;
+        m.bipedRightArm.rotateAngleX -= breathX;
+        m.bipedLeftArm.rotateAngleX += breathX;
+
         // Корпус: наклон, разворот плеч, присед
-        float lean = lerp(0.06F * amount + 0.2F * s.run * amount, 0.55F, c);
+        float lean = lerp(0.2F * s.run * amount, 0.55F, c);
         float hipY = lerp(12F * MathHelper.cos(lean), 12.35F, c) + 1.5F * s.land * (1F - c);
         float bodyY = hipY - 12F * MathHelper.cos(lean);
-        float twist = armStep * 0.12F * amount * (1F - 0.6F * s.gun);
+        float twist = 0F;
         m.bipedBody.rotateAngleX = lean;
         m.bipedBody.rotateAngleY = twist;
         m.bipedBody.rotationPointY = bodyY;
@@ -137,12 +147,6 @@ final class Poser {
         m.bipedLeftArm.rotationPointZ = -MathHelper.sin(twist) * 5F;
         m.bipedRightLeg.rotationPointZ = m.bipedLeftLeg.rotationPointZ = 0.1F + MathHelper.sin(lean) * 12F;
         m.bipedRightLeg.rotationPointY = m.bipedLeftLeg.rotationPointY = hipY;
-
-        // покачивание торса из стороны в сторону
-        float roll = sin * 0.055F * amount * (1F - 0.5F * c) * (1F - 0.6F * s.gun) * (1F - s.air);
-        m.bipedBody.rotateAngleZ = roll;
-        m.bipedRightLeg.rotationPointX = -1.9F - MathHelper.sin(roll) * 12F;
-        m.bipedLeftLeg.rotationPointX = 1.9F - MathHelper.sin(roll) * 12F;
 
         boolean emptyHand = p.getHeldItemMainhand().isEmpty() && p.getHeldItemOffhand().isEmpty();
         // в начале замаха решаем, что это: установка блока или удар
@@ -158,7 +162,12 @@ final class Poser {
         }
         ItemStack swung = p.getHeldItem(p.swingingHand == null ? EnumHand.MAIN_HAND : p.swingingHand);
         boolean sword = swung.getItem() instanceof ItemSword;
-        if (sword && sp > 0F && (s.lastSwing <= 0F || sp < s.lastSwing - 0.2F)) s.slash++;
+        boolean iron = swung.getItem() == Items.IRON_SWORD;
+        if (sword && sp > 0F && (s.lastSwing <= 0F || sp < s.lastSwing - 0.2F)) {
+            s.slash++;
+            if (iron && (s.chop < 0F || age - s.chop > CHOP_TICKS * 0.6F)) s.chop = age;
+        }
+        if (s.chop >= 0F && (!iron || age - s.chop >= CHOP_TICKS)) s.chop = -1F;
         s.lastSwing = sp;
         if (s.placing && sp > 0F) s.guardUntil = 0F;
         if (!emptyHand) s.guardUntil = 0F;
@@ -173,8 +182,9 @@ final class Poser {
         if (s.fist > 0F) punch(m, j, p, s.fist, Math.max(s.combo, 0), pitchDeg);
         else if (m.swingProgress > 0F && s.gun < 0.5F) {
             if (s.placing) place(m, j, p, pitchDeg);
-            else if (sword) slash(m, j, p, s.slash % 2);
-            else strike(m, j, p);
+            else if (sword) {
+                if (!iron) slash(m, j, p, s.slash % 2);
+            } else strike(m, j, p);
         }
         // факел держим как старый фонарь: на вытянутой руке перед собой
         boolean torchMain = isTorch(p.getHeldItemMainhand());
@@ -184,6 +194,7 @@ final class Poser {
         if (s.torch > 0F) lantern(m, j, p, s, step * amount, age, yawDeg);
 
         if (s.gun > 0F) holdGun(m, j, p, s, step * amount, age, yawDeg, pitchDeg);
+        if (s.chop >= 0F) machete(m, j, p, (age - s.chop) / CHOP_TICKS);
         if (s.climb > 0F) climb(m, j, p, s.climb, age);
     }
 
@@ -323,7 +334,7 @@ final class Poser {
         boolean swingingThis = right == ((p.swingingHand == EnumHand.OFF_HAND) != mainRight);
         float w = s.torch * (swingingThis ? 1F - MathHelper.sin(m.swingProgress * (float) Math.PI) : 1F);
 
-        float sway = MathHelper.sin(age * 0.08F) * 0.035F + step * 0.07F;
+        float sway = 0F;
         float yaw = MathHelper.clamp(yawDeg, -45F, 45F) * 0.017453292F;
         blend(arm, -1.3F + sway, yaw * 0.6F + armSide * 0.18F, w);
         elbow.rotateAngleX = lerp(elbow.rotateAngleX, -0.35F - sway * 0.5F, w);
@@ -350,6 +361,9 @@ final class Poser {
         m.bipedLeftArm.rotationPointX = MathHelper.cos(twist) * 5F;
         m.bipedLeftArm.rotationPointZ = -MathHelper.sin(twist) * 5F;
 
+        j.wristRight = right;
+        j.wristX = lerp(-0.55F, 0.95F, cut) * w;
+        j.wristZ = armSide * (variant == 0 ? 0.45F : -0.9F) * w;
         if (variant == 0) {
             blend(arm, lerp(-2.7F, -0.45F, cut), armSide * lerp(0.55F, -0.75F, cut), w);
             elbow.rotateAngleX = lerp(elbow.rotateAngleX, lerp(-1.25F, -0.1F, cut), w);
@@ -357,6 +371,54 @@ final class Poser {
             blend(arm, lerp(-1.55F, -1.3F, cut), armSide * lerp(-0.95F, 0.85F, cut), w);
             elbow.rotateAngleX = lerp(elbow.rotateAngleX, lerp(-0.7F, -0.1F, cut), w);
         }
+    }
+
+    /** Железный меч: тяжёлый рубящий удар наискось от плеча к противоположному бедру. */
+    private static void machete(ModelBiped m, Joints j, EntityPlayer p, float t) {
+        boolean mainRight = p.getPrimaryHand() == EnumHandSide.RIGHT;
+        boolean right = (p.swingingHand == EnumHand.OFF_HAND) != mainRight;
+        float armSide = right ? 1F : -1F;
+        ModelRenderer arm = right ? m.bipedRightArm : m.bipedLeftArm;
+        ModelRenderer other = right ? m.bipedLeftArm : m.bipedRightArm;
+        ModelRenderer elbow = right ? j.rightElbow : j.leftElbow;
+        ModelRenderer otherElbow = right ? j.leftElbow : j.rightElbow;
+
+        float w = MathHelper.clamp(Math.min(t / 0.18F, (1F - t) / 0.3F), 0F, 1F);
+        // замах до 0.3, затем резкий разгоняющийся рубящий ход
+        float cut = MathHelper.clamp((t - 0.3F) / 0.3F, 0F, 1F);
+        cut *= cut;
+        // кисть доворачивает клинок чуть позже руки
+        float snap = MathHelper.clamp((t - 0.38F) / 0.25F, 0F, 1F);
+
+        blend(arm, lerp(-2.75F, -0.3F, cut), armSide * lerp(0.6F, -0.75F, cut), w);
+        elbow.rotateAngleX = lerp(elbow.rotateAngleX, lerp(-1.65F, -0.1F, cut), w);
+        j.wristRight = right;
+        j.wristX = lerp(-0.8F, 1.15F, snap) * w;
+        j.wristZ = armSide * 0.5F * w;
+
+        // свободная рука отводится назад для равновесия
+        blend(other, lerp(-0.6F, 0.45F, cut), 0F, w);
+        other.rotateAngleZ -= armSide * 0.3F * w;
+        otherElbow.rotateAngleX = lerp(otherElbow.rotateAngleX, -0.7F, w);
+
+        // корпус скручивается и всем весом уходит в удар
+        float twist = armSide * lerp(0.5F, -0.6F, cut) * w;
+        float oldLean = m.bipedBody.rotateAngleX;
+        float lean = oldLean + lerp(-0.08F, 0.32F, cut) * w;
+        float dy = 12F * (MathHelper.cos(oldLean) - MathHelper.cos(lean));
+        float dz = 12F * (MathHelper.sin(lean) - MathHelper.sin(oldLean));
+        m.bipedBody.rotateAngleX = lean;
+        m.bipedBody.rotateAngleY = twist;
+        m.bipedBody.rotationPointY += dy;
+        m.bipedHead.rotationPointY += dy;
+        m.bipedRightArm.rotationPointY += dy;
+        m.bipedLeftArm.rotationPointY += dy;
+        m.bipedRightLeg.rotationPointZ += dz;
+        m.bipedLeftLeg.rotationPointZ += dz;
+        m.bipedRightArm.rotationPointX = -MathHelper.cos(twist) * 5F;
+        m.bipedRightArm.rotationPointZ = MathHelper.sin(twist) * 5F;
+        m.bipedLeftArm.rotationPointX = MathHelper.cos(twist) * 5F;
+        m.bipedLeftArm.rotationPointZ = -MathHelper.sin(twist) * 5F;
     }
 
     private static void holdGun(ModelBiped m, Joints j, EntityPlayer p, State s, float step, float age,
@@ -370,7 +432,7 @@ final class Poser {
 
         float yaw = MathHelper.clamp(yawDeg, -60F, 60F) * 0.017453292F;
         float pitch = pitchDeg * 0.017453292F;
-        float breath = MathHelper.sin(age * 0.07F) * 0.025F;
+        float breath = 0F;
         boolean pistol = s.last == Guns.Type.PISTOL;
         float aim = s.crouch;
 
@@ -381,8 +443,8 @@ final class Poser {
             sb = -0.2F;
             mainX = -1.5708F + pitch - mb;
             supX = -1.5708F + pitch - sb;
-            mainY = yaw - side * 0.12F;
-            supY = yaw + side * 0.5F;
+            mainY = yaw - side * 0.05F;
+            supY = 0F;
         } else if (s.last == Guns.Type.SHOTGUN) { // от бедра, в приседе к плечу
             mb = lerp(-1.45F, -1.0F, aim);
             sb = lerp(-0.75F, -0.55F, aim);
@@ -425,7 +487,7 @@ final class Poser {
         }
 
         blend(main, mainX, mainY, s.gun);
-        float supportWeight = pistol ? s.gun * (1F - s.run) : s.gun;
+        float supportWeight = pistol ? 0F : s.gun;
         blend(support, supX, supY, supportWeight);
         mainElbow.rotateAngleX = lerp(mainElbow.rotateAngleX, mb, s.gun);
         supElbow.rotateAngleX = lerp(supElbow.rotateAngleX, sb, supportWeight);
