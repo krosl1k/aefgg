@@ -23,7 +23,7 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 
-@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.6",
+@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "3.2",
      clientSideOnly = true, acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.12.2]", dependencies = "after:mw")
 public class RealWalk {
@@ -66,20 +66,13 @@ public class RealWalk {
             }
     }
 
-    /** Покачивание корпуса по высоте: двигаем всю модель вместе с бронёй. */
+    /** Перед отрисовкой: разворот к лестнице. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void before(RenderPlayerEvent.Pre event) {
         EntityPlayer p = event.getEntityPlayer();
         GlStateManager.pushMatrix();
         pushed = true;
         faceLadder(p);
-        if (p.onGround && !p.isRiding() && !p.isElytraFlying()) {
-            float t = event.getPartialRenderTick();
-            float amount = Math.min(1F, p.prevLimbSwingAmount + (p.limbSwingAmount - p.prevLimbSwingAmount) * t);
-            float swing = p.limbSwing - p.limbSwingAmount * (1F - t);
-            double bob = Math.abs(Math.sin(swing * Poser.FREQ)) * amount * RealWalkConfig.bobHeight;
-            GlStateManager.translate(0, bob, 0);
-        }
     }
 
     /** На лестнице поворачиваем тело лицом к ней. */
