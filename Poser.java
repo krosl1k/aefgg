@@ -114,12 +114,12 @@ final class Poser {
         m.bipedRightArm.rotateAngleZ += 0.25F * rise + 0.75F * fall;
         m.bipedLeftArm.rotateAngleZ -= 0.25F * rise + 0.75F * fall;
 
-        float relaxed = lerp(-0.15F - 0.2F * amount - 1.2F * s.run * amount, -0.75F, c);
+        float relaxed = lerp(-0.15F - 0.2F * amount - 0.55F * s.run * amount, -0.75F, c);
         if (m.rightArmPose != ModelBiped.ArmPose.BOW_AND_ARROW) {
-            j.rightElbow.rotateAngleX = relaxed - Math.max(0F, armStep) * 0.45F * amount;
+            j.rightElbow.rotateAngleX = relaxed - Math.max(0F, armStep) * (0.45F - 0.25F * s.run) * amount;
         }
         if (m.leftArmPose != ModelBiped.ArmPose.BOW_AND_ARROW) {
-            j.leftElbow.rotateAngleX = relaxed - Math.max(0F, -armStep) * 0.45F * amount;
+            j.leftElbow.rotateAngleX = relaxed - Math.max(0F, -armStep) * (0.45F - 0.25F * s.run) * amount;
         }
 
         // убираем ванильное покачивание рук («дыхание»)
@@ -337,7 +337,7 @@ final class Poser {
         float sway = 0F;
         float yaw = MathHelper.clamp(yawDeg, -45F, 45F) * 0.017453292F;
         blend(arm, -1.3F + sway, yaw * 0.6F + armSide * 0.18F, w);
-        elbow.rotateAngleX = lerp(elbow.rotateAngleX, -0.35F - sway * 0.5F, w);
+        elbow.rotateAngleX = lerp(elbow.rotateAngleX, -0.1F, w);
     }
 
     /** Меч: по очереди удар наискось сверху и обратный горизонтальный взмах. */
@@ -474,16 +474,16 @@ final class Poser {
         // Бег: пистолет у бедра в одной руке, длинное оружие по диагонали у груди
         float r = s.run;
         if (pistol) {
-            mainX = lerp(mainX, -0.3F + step * 0.25F, r);
+            mainX = lerp(mainX, 0.15F + step * 0.25F, r);
             mainY = lerp(mainY, 0F, r);
-            mb = lerp(mb, -1.1F, r);
+            mb = lerp(mb, -0.5F, r);
         } else {
-            mainX = lerp(mainX, 0.1F + step * 0.12F, r);
+            mainX = lerp(mainX, 0.25F + step * 0.12F, r);
             mainY = lerp(mainY, -side * 0.3F, r);
-            supX = lerp(supX, -0.35F + step * 0.12F, r);
+            supX = lerp(supX, -0.1F + step * 0.12F, r);
             supY = lerp(supY, side * 0.65F, r);
-            mb = lerp(mb, -1.25F, r);
-            sb = lerp(sb, -1.2F, r);
+            mb = lerp(mb, -0.75F, r);
+            sb = lerp(sb, -0.7F, r);
         }
 
         blend(main, mainX, mainY, s.gun);
