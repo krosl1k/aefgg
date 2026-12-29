@@ -3,16 +3,14 @@ package com.example.realwalk;
 import net.minecraft.client.model.ModelBase;
 import net.minecraft.client.model.ModelBox;
 import net.minecraft.client.model.ModelRenderer;
-import net.minecraft.client.model.PositionTextureVertex;
-import net.minecraft.client.model.TexturedQuad;
 import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.math.MathHelper;
 
 /**
- * Конечность из двух прямых половин. Снаружи сгиба промежуток закрыт дугой вокруг оси
- * сустава, поэтому локоть и колено выглядят скруглёнными.
+ * Конечность это цельная гибкая трубка из тонких срезов. Около сустава срезы поворачиваются
+ * постепенно, поэтому рука и нога гнутся эластично: без щелей, наложений и косых стыков.
  */
 final class Limbs {
     static ModelRenderer split(ModelBase model, ModelRenderer upper, int u, int v, float x, float y,
@@ -28,22 +26,27 @@ final class Limbs {
         joint.setRotationPoint(0F, y + 6F, 0F);
         model.boxList.remove(joint);
 
-        Drawer drawer = new Drawer(model, joint, u, v, x, y, width, delta, mirror);
-        drawer.textureWidth = upper.textureWidth;
-        drawer.textureHeight = upper.textureHeight;
-        model.boxList.remove(drawer);
-        upper.addChild(drawer);
+        Bendy bendy = new Bendy(model, joint, u, v, x, y, width, delta, mirror);
+        bendy.textureWidth = upper.textureWidth;
+        bendy.textureHeight = upper.textureHeight;
+        model.boxList.remove(bendy);
+        upper.addChild(bendy);
         return joint;
     }
 
-    private static final class Drawer extends ModelRenderer {
+    private static final class Bendy extends ModelRenderer {
+        private static final int SLICES = 24;
+        private static final float SOFT = 3F; // половина длины гибкого участка, в пикселях
+
         private final ModelRenderer joint;
         private final int u, v, width;
         private final float x, y, delta;
-        private final boolean mirror;
+        private final boolean mirrored;
+        private float angle, scale;
+        private BufferBuilder buffer;
 
-        Drawer(ModelBase model, ModelRenderer joint, int u, int v, float x, float y,
-               int width, float delta, boolean mirror) {
+        Bendy(ModelBase model, ModelRenderer joint, int u, int v, float x, float y,
+              int width, float delta, boolean mirrored) {
             super(model);
             this.joint = joint;
             this.u = u;
@@ -52,101 +55,84 @@ final class Limbs {
             this.y = y;
             this.width = width;
             this.delta = delta;
-            this.mirror = mirror;
+            this.mirrored = mirrored;
         }
 
         @Override
-        public void render(float scale) {
-            float angle = MathHelper.clamp(joint.rotateAngleX, -2.2F, 2.2F);
-            BufferBuilder buffer = Tessellator.getInstance().getBuffer();
+        public void render(float renderScale) {
+            scale = renderScale;
+            angle = MathHelper.clamp(joint.rotateAngleX, -2.2F, 2.2F);
+            Tessellator tessellator = Tessellator.getInstance();
+            buffer = tessellator.getBuffer();
+            buffer.begin(7, DefaultVertexFormats.OLDMODEL_POSITION_TEX_NORMAL);
 
-            half(buffer, scale, true);
-            if (Math.abs(angle) > 0.02F) elbowCap(buffer, scale, angle);
-            float jy = joint.rotationPointY * scale;
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(0F, jy, 0F);
-            GlStateManager.rotate((float) Math.toDegrees(angle), 1F, 0F, 0F);
-            half(buffer, scale, false);
-            GlStateManager.popMatrix();
-        }
-
-        private void half(BufferBuilder buffer, float scale, boolean upper) {
-            // нижняя половина чуть уже, чтобы внутри сгиба грани не мерцали
-            float shrink = upper ? 0F : 0.01F;
-            float x1 = x - delta + shrink, x2 = x + width + delta - shrink;
-            float z1 = -2F - delta + shrink, z2 = 2F + delta - shrink;
-            if (mirror) { float t = x1; x1 = x2; x2 = t; }
-            float top1 = upper ? y - delta : 0F, top2 = top1;
-            float bot1 = upper ? y + 6F : 6F + delta, bot2 = bot1;
-
-            PositionTextureVertex a = vert(x1, top1, z1), b = vert(x2, top1, z1);
-            PositionTextureVertex c = vert(x2, bot1, z1), e = vert(x1, bot1, z1);
-            PositionTextureVertex f = vert(x1, top2, z2), g = vert(x2, top2, z2);
-            PositionTextureVertex h = vert(x2, bot2, z2), i = vert(x1, bot2, z2);
-
-            int dz = 4, s = v + dz + (upper ? 0 : 6), t = s + 6;
-            draw(buffer, scale, u + dz + width, s, u + dz + width + dz, t, g, b, c, h);
-            draw(buffer, scale, u, s, u + dz, t, a, f, i, e);
-            draw(buffer, scale, u + dz, s, u + dz + width, t, b, a, e, c);
-            draw(buffer, scale, u + dz + width + dz, s, u + dz + width + dz + width, t, f, g, h, i);
-            // торцы только снаружи: плечо/бедро сверху, кисть/стопа снизу
-            if (upper) {
-                draw(buffer, scale, u + dz, v, u + dz + width, v + dz, g, f, a, b);
-            } else {
-                draw(buffer, scale, u + dz + width, v + dz, u + dz + width + width, v, c, e, i, h);
-            }
-        }
-
-        /** Дуга от края верхней половины до края нижней на внешней стороне сгиба. */
-        private void elbowCap(BufferBuilder buffer, float scale, float angle) {
-            float side = angle < 0F ? 1F : -1F;
-            float r = side * (2F + delta);
+            float xc = x + width / 2F;
             float x1 = x - delta, x2 = x + width + delta;
-            float jy = y + 6F;
-            int rowV = v + 4 + 5;
-            int backU = u + 4 + width + 4, frontU = u + 4;
-            int faceU = side > 0F ? backU : frontU;
-            int steps = 6;
-            for (int n = 0; n < steps; n++) {
-                float p0 = angle * n / steps, p1 = angle * (n + 1) / steps;
-                float y0 = jy - r * MathHelper.sin(p0), z0 = r * MathHelper.cos(p0);
-                float y1 = jy - r * MathHelper.sin(p1), z1 = r * MathHelper.cos(p1);
-                float mid = (p0 + p1) / 2F;
-                // наружная поверхность дуги
-                oriented(buffer, scale, faceU, rowV, faceU + width, rowV + 2,
-                        0F, -side * MathHelper.sin(mid), side * MathHelper.cos(mid),
-                        vert(x2, y0, z0), vert(x1, y0, z0), vert(x1, y1, z1), vert(x2, y1, z1));
-                // боковые стороны сустава
-                oriented(buffer, scale, u, rowV, u + 4, rowV + 2, -1F, 0F, 0F,
-                        vert(x1, jy, 0F), vert(x1, y0, z0), vert(x1, y1, z1), vert(x1, jy, 0F));
-                oriented(buffer, scale, u + 4 + width, rowV, u + 4 + width + 4, rowV + 2, 1F, 0F, 0F,
-                        vert(x2, jy, 0F), vert(x2, y0, z0), vert(x2, y1, z1), vert(x2, jy, 0F));
+            if (mirrored) { float t = x1; x1 = x2; x2 = t; }
+            float z1 = -2F - delta, z2 = 2F + delta;
+            float top = y - delta, bottom = y + 12F + delta;
+
+            float[] cx = {x1, x1, x2, x2, x1};
+            float[] cz = {z2, z1, z1, z2, z2};
+            float[] cu = {u, u + 4, u + 4 + width, u + 8 + width, u + 8 + 2 * width};
+
+            for (int n = 0; n < SLICES; n++) {
+                float ya = top + (bottom - top) * n / SLICES;
+                float yb = top + (bottom - top) * (n + 1) / SLICES;
+                float va = v + 4 + 12F * n / SLICES;
+                float vb = v + 4 + 12F * (n + 1) / SLICES;
+                float a = bendAt((ya + yb) / 2F);
+                for (int k = 0; k < 4; k++) {
+                    float mx = (cx[k] + cx[k + 1]) / 2F - xc;
+                    float mz = (cz[k] + cz[k + 1]) / 2F;
+                    quad(mx, -mz * MathHelper.sin(a), mz * MathHelper.cos(a),
+                            point(cx[k], ya, cz[k], cu[k], va), point(cx[k + 1], ya, cz[k + 1], cu[k + 1], va),
+                            point(cx[k + 1], yb, cz[k + 1], cu[k + 1], vb), point(cx[k], yb, cz[k], cu[k], vb));
+                }
             }
+            // торец у плеча или бедра
+            quad(0F, -1F, 0F,
+                    point(x2, top, z2, u + 4 + width, v), point(x1, top, z2, u + 4, v),
+                    point(x1, top, z1, u + 4, v + 4), point(x2, top, z1, u + 4 + width, v + 4));
+            // кисть или стопа
+            float end = bendAt(bottom);
+            quad(0F, MathHelper.cos(end), MathHelper.sin(end),
+                    point(x2, bottom, z1, u + 4 + 2 * width, v + 4), point(x1, bottom, z1, u + 4 + width, v + 4),
+                    point(x1, bottom, z2, u + 4 + width, v), point(x2, bottom, z2, u + 4 + 2 * width, v));
+            tessellator.draw();
         }
 
-        /** Расставляет вершины так, чтобы освещение считалось по наружной нормали. */
-        private void oriented(BufferBuilder buffer, float scale, int u1, int v1, int u2, int v2,
-                              float nx, float ny, float nz, PositionTextureVertex p0, PositionTextureVertex p1,
-                              PositionTextureVertex p2, PositionTextureVertex p3) {
-            // нормаль, как её посчитает TexturedQuad: (p2 - p1) x (p0 - p1)
-            double ax = p2.vector3D.x - p1.vector3D.x, ay = p2.vector3D.y - p1.vector3D.y, az = p2.vector3D.z - p1.vector3D.z;
-            double bx = p0.vector3D.x - p1.vector3D.x, by = p0.vector3D.y - p1.vector3D.y, bz = p0.vector3D.z - p1.vector3D.z;
-            double dot = (ay * bz - az * by) * nx + (az * bx - ax * bz) * ny + (ax * by - ay * bx) * nz;
-            TexturedQuad quad = new TexturedQuad(new PositionTextureVertex[] {p0, p1, p2, p3},
-                    u1, v1, u2, v2, textureWidth, textureHeight);
-            if (dot < 0) quad.flipFace();
-            quad.draw(buffer, scale);
+        /** Угол изгиба среза: выше сустава 0, ниже полный, между ними плавно. */
+        private float bendAt(float yl) {
+            float t = MathHelper.clamp((yl - (y + 6F) + SOFT) / (2F * SOFT), 0F, 1F);
+            return angle * t * t * (3F - 2F * t);
         }
 
-        private static PositionTextureVertex vert(float x, float y, float z) {
-            return new PositionTextureVertex(x, y, z, 0F, 0F);
+        /** Возвращает {x, y, z, u, v} уже изогнутой точки. */
+        private float[] point(float px, float py, float pz, float pu, float pv) {
+            float a = bendAt(py);
+            float dy = py - (y + 6F);
+            float cos = MathHelper.cos(a), sin = MathHelper.sin(a);
+            return new float[] {px, y + 6F + dy * cos - pz * sin, dy * sin + pz * cos,
+                    pu / textureWidth, pv / textureHeight};
         }
 
-        private void draw(BufferBuilder buffer, float scale, int u1, int v1, int u2, int v2,
-                          PositionTextureVertex... points) {
-            TexturedQuad quad = new TexturedQuad(points, u1, v1, u2, v2, textureWidth, textureHeight);
-            if (mirror) quad.flipFace();
-            quad.draw(buffer, scale);
+        private void quad(float ox, float oy, float oz, float[] a, float[] b, float[] c, float[] d) {
+            float ax = c[0] - b[0], ay = c[1] - b[1], az = c[2] - b[2];
+            float bx = a[0] - b[0], by = a[1] - b[1], bz = a[2] - b[2];
+            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+            float[][] order = {a, b, c, d};
+            if (nx * ox + ny * oy + nz * oz < 0F) {
+                order = new float[][] {d, c, b, a};
+                nx = -nx;
+                ny = -ny;
+                nz = -nz;
+            }
+            float len = MathHelper.sqrt(nx * nx + ny * ny + nz * nz);
+            if (len > 0F) { nx /= len; ny /= len; nz /= len; }
+            for (float[] p : order) {
+                buffer.pos(p[0] * scale, p[1] * scale, p[2] * scale).tex(p[3], p[4]).normal(nx, ny, nz).endVertex();
+            }
         }
     }
 }
