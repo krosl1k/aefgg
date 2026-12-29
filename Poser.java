@@ -134,7 +134,7 @@ final class Poser {
         float lean = lerp(0.2F * s.run * amount, 0.55F, c);
         float hipY = lerp(12F * MathHelper.cos(lean), 12.35F, c) + 1.5F * s.land * (1F - c);
         float bodyY = hipY - 12F * MathHelper.cos(lean);
-        float twist = 0F;
+        float twist = -armStep * 0.075F * s.run * amount; // при беге плечи поворачиваются примерно на 4 градуса
         m.bipedBody.rotateAngleX = lean;
         m.bipedBody.rotateAngleY = twist;
         m.bipedBody.rotationPointY = bodyY;
@@ -232,41 +232,64 @@ final class Poser {
         return p.isOnLadder() && !p.onGround && !p.capabilities.isFlying;
     }
 
-    /** Серия: левый прямой, правый прямой, левый апперкот, правый апперкот. */
+    /** Кулачный бой в духе Mo' Bends: боевая стойка и прямые удары двумя руками по очереди. */
     private static void punch(ModelBiped m, Joints j, EntityPlayer p, float w, int combo, float pitchDeg) {
         float side = p.getPrimaryHand() == EnumHandSide.RIGHT ? 1F : -1F;
-        boolean mainHand = combo % 2 == 1; // начинаем с передней (слабой) руки
+        boolean mainHand = combo % 2 == 1; // первой бьёт передняя рука
         boolean right = mainHand == (side > 0F);
         float armSide = right ? 1F : -1F;
-        boolean uppercut = combo >= 2;
 
         ModelRenderer arm = right ? m.bipedRightArm : m.bipedLeftArm;
         ModelRenderer other = right ? m.bipedLeftArm : m.bipedRightArm;
         ModelRenderer elbow = right ? j.rightElbow : j.leftElbow;
         ModelRenderer otherElbow = right ? j.leftElbow : j.rightElbow;
 
+        // кулак вылетает быстро и возвращается медленнее
         float sp = m.swingProgress;
-        float hit = MathHelper.sin(MathHelper.sqrt(sp) * (float) Math.PI);
+        float hit = sp <= 0F ? 0F : sp < 0.4F ? sp / 0.4F : (1F - sp) / 0.6F;
+        hit = hit * hit * (3F - 2F * hit);
         float pitch = pitchDeg * 0.017453292F;
 
-        float turn = mainHand ? 0.55F : 0.3F;
-        float twist = m.bipedBody.rotateAngleY - armSide * turn * hit * w;
+        // стоим боком, удар идёт поворотом всего корпуса
+        float stance = side * 0.35F;
+        float strike = mainHand ? -side * 0.45F : side * 0.6F;
+        float twist = lerp(m.bipedBody.rotateAngleY, lerp(stance, strike, hit), w);
+        float oldLean = m.bipedBody.rotateAngleX;
+        float lean = oldLean + (0.1F + 0.12F * hit) * w;
+        float dy = 12F * (MathHelper.cos(oldLean) - MathHelper.cos(lean));
+        float dz = 12F * (MathHelper.sin(lean) - MathHelper.sin(oldLean));
+        m.bipedBody.rotateAngleX = lean;
         m.bipedBody.rotateAngleY = twist;
+        m.bipedBody.rotationPointY += dy;
+        m.bipedHead.rotationPointY += dy;
+        m.bipedRightArm.rotationPointY += dy;
+        m.bipedLeftArm.rotationPointY += dy;
+        m.bipedRightLeg.rotationPointZ += dz;
+        m.bipedLeftLeg.rotationPointZ += dz;
         m.bipedRightArm.rotationPointX = -MathHelper.cos(twist) * 5F;
         m.bipedRightArm.rotationPointZ = MathHelper.sin(twist) * 5F;
         m.bipedLeftArm.rotationPointX = MathHelper.cos(twist) * 5F;
         m.bipedLeftArm.rotationPointZ = -MathHelper.sin(twist) * 5F;
 
-        float endX = uppercut ? -1.45F + pitch * 0.5F : -1.5708F + pitch;
-        float startX = uppercut ? 0.15F : -0.55F;
-        float endBend = uppercut ? -1.35F : -0.05F;
-        blend(arm, lerp(startX, endX, hit), lerp(-armSide * 0.35F, -armSide * 0.2F, hit), w);
-        blend(other, -0.65F, armSide * 0.45F, w);
-        // пока удара нет, обе руки у подбородка
-        float rest = 1F - Math.min(1F, hit * 2F);
-        arm.rotateAngleX = lerp(arm.rotateAngleX, -0.65F, rest * w);
-        elbow.rotateAngleX = lerp(elbow.rotateAngleX, lerp(-1.95F, endBend, hit), w);
-        otherElbow.rotateAngleX = lerp(otherElbow.rotateAngleX, -1.95F, w);
+        blend(arm, lerp(-0.75F, -1.57F + pitch, hit), -armSide * lerp(0.35F, 0.15F, hit), w);
+        elbow.rotateAngleX = lerp(elbow.rotateAngleX, lerp(-1.95F, 0F, hit), w);
+        blend(other, -0.75F, armSide * 0.4F, w);
+        otherElbow.rotateAngleX = lerp(otherElbow.rotateAngleX, -2F, w);
+
+        // ноги в стойке, пока стоим на месте
+        float still = w * (1F - Math.min(1F, p.limbSwingAmount * 4F));
+        if (still > 0F && !p.isSneaking()) {
+            ModelRenderer front = side > 0F ? m.bipedLeftLeg : m.bipedRightLeg;
+            ModelRenderer back = side > 0F ? m.bipedRightLeg : m.bipedLeftLeg;
+            ModelRenderer frontKnee = side > 0F ? j.leftKnee : j.rightKnee;
+            ModelRenderer backKnee = side > 0F ? j.rightKnee : j.leftKnee;
+            front.rotateAngleX = lerp(front.rotateAngleX, -0.4F, still);
+            back.rotateAngleX = lerp(back.rotateAngleX, 0.15F, still);
+            frontKnee.rotateAngleX = lerp(frontKnee.rotateAngleX, 0.45F, still);
+            backKnee.rotateAngleX = lerp(backKnee.rotateAngleX, 0.3F, still);
+            m.bipedRightLeg.rotateAngleZ = 0.1F * still;
+            m.bipedLeftLeg.rotateAngleZ = -0.1F * still;
+        }
     }
 
     /** Лестница: руки и ноги перехватываются по диагонали в такт высоте. */
