@@ -23,7 +23,7 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 
-@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.4",
+@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.5",
      clientSideOnly = true, acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.12.2]", dependencies = "after:mw")
 public class RealWalk {
@@ -38,9 +38,7 @@ public class RealWalk {
             RenderPlayer render = entry.getValue();
             try {
                 // поля ищем по типу, а не по имени: в собранной игре имена другие
-                PosedPlayerModel model = new PosedPlayerModel("slim".equals(entry.getKey()));
-                CustomModel.apply(model);
-                field(ModelBase.class).set(render, model);
+                field(ModelBase.class).set(render, new PosedPlayerModel("slim".equals(entry.getKey())));
                 replaceArmor(render, (List) field(List.class).get(render));
             } catch (IllegalAccessException e) {
                 throw new IllegalStateException(e);
@@ -102,4 +100,3 @@ public class RealWalk {
         pushed = false;
     }
 }
-
