@@ -1,9 +1,11 @@
 package com.example.realwalk;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.ModelBiped;
 import net.minecraft.client.model.ModelRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.EnumHandSide;
 import net.minecraft.util.math.MathHelper;
@@ -14,7 +16,7 @@ import java.util.WeakHashMap;
 final class Poser {
     /** Сколько тиков держать боевую стойку после последнего удара (20 тиков = 1 секунда). */
     private static final float GUARD_TICKS = 70F;
-    private static final class State { float age, run, gun, crouch, air, climb, fist, lastSwing, guardUntil, dir = 1F; int combo = -1; Guns.Type last = Guns.Type.RIFLE; }
+    private static final class State { boolean placing; float age, run, gun, crouch, air, climb, fist, lastSwing, guardUntil, dir = 1F; int combo = -1; Guns.Type last = Guns.Type.RIFLE; }
     private static final Map<EntityPlayer, State> STATES = new WeakHashMap<>();
 
     /** Вызывается после ванильной позы и поверх неё. */
@@ -55,8 +57,8 @@ final class Poser {
         // лёгкий подсед на опорной ноге сразу после касания пяткой
         float load = Math.max(0F, MathHelper.sin(phase * 2F) * s.dir) * 0.22F * amount * (1F - s.run);
 
-        float stride = (0.68F + 0.45F * s.run) * amount;
-        float bend = (1.05F + 0.85F * s.run) * amount;
+        float stride = (0.68F + 0.72F * s.run) * amount;
+        float bend = (1.05F + 1.25F * s.run) * amount;
         float kneeR = 0.05F + swingR * (float) Math.sqrt(swingR) * bend + (swingR == 0F ? load : 0F);
         float kneeL = 0.05F + swingL * (float) Math.sqrt(swingL) * bend + (swingL == 0F ? load : 0F);
 
@@ -73,7 +75,7 @@ final class Poser {
 
         // руки чуть запаздывают за ногами, локоть сгибается на махе вперёд
         float armStep = MathHelper.cos(phase - 0.3F);
-        float armSwing = (0.5F + 0.55F * s.run) * amount * (1F - 0.5F * c);
+        float armSwing = (0.5F + 1.0F * s.run) * amount * (1F - 0.5F * c);
         m.bipedRightArm.rotateAngleX += -armStep * armSwing - (-step * amount);
         m.bipedLeftArm.rotateAngleX += armStep * armSwing - (step * amount);
         if (p.isSneaking()) { // убираем ванильный сдвиг рук в приседе
@@ -85,7 +87,7 @@ final class Poser {
         m.bipedRightArm.rotateAngleZ += 0.04F + 0.18F * c;
         m.bipedLeftArm.rotateAngleZ -= 0.04F + 0.18F * c;
 
-        float relaxed = lerp(-0.15F - 0.2F * amount - 0.95F * s.run * amount, -0.75F, c);
+        float relaxed = lerp(-0.15F - 0.2F * amount - 1.2F * s.run * amount, -0.75F, c);
         if (m.rightArmPose != ModelBiped.ArmPose.BOW_AND_ARROW) {
             j.rightElbow.rotateAngleX = relaxed - Math.max(0F, armStep) * 0.45F * amount;
         }
@@ -112,7 +114,11 @@ final class Poser {
         m.bipedRightLeg.rotationPointY = m.bipedLeftLeg.rotationPointY = hipY;
 
         boolean emptyHand = p.getHeldItemMainhand().isEmpty() && p.getHeldItemOffhand().isEmpty();
-        boolean punching = emptyHand && (p.isSwingInProgress || m.swingProgress > 0F);
+        // в начале замаха решаем, что это: установка блока или удар
+        if (m.swingProgress > 0F && (s.lastSwing <= 0F || m.swingProgress < s.lastSwing - 0.2F)) {
+            s.placing = isPlacing(p);
+        }
+        boolean punching = emptyHand && !s.placing && (p.isSwingInProgress || m.swingProgress > 0F);
         float sp = m.swingProgress;
         if (punching && sp > 0F) {
             // новый замах: прогресс начался заново, бьём следующим ударом серии
@@ -120,6 +126,7 @@ final class Poser {
             s.guardUntil = age + GUARD_TICKS;
         }
         s.lastSwing = sp;
+        if (s.placing && sp > 0F) s.guardUntil = 0F;
         if (!emptyHand) s.guardUntil = 0F;
         boolean guard = emptyHand && (punching || age < s.guardUntil);
         s.fist = approach(s.fist, guard ? 1F : 0F, dt * (guard ? 0.4F : 0.07F));
@@ -130,9 +137,42 @@ final class Poser {
         s.climb = approach(s.climb, climbing ? 1F : 0F, dt * 0.25F);
 
         if (s.fist > 0F) punch(m, j, p, s.fist, Math.max(s.combo, 0), pitchDeg);
-        else if (m.swingProgress > 0F && s.gun < 0.5F) strike(m, j, p);
+        else if (m.swingProgress > 0F && s.gun < 0.5F) {
+            if (s.placing) place(m, j, p, pitchDeg);
+            else strike(m, j, p);
+        }
         if (s.gun > 0F) holdGun(m, j, p, s, step * amount, age, yawDeg, pitchDeg);
         if (s.climb > 0F) climb(m, j, p, s.climb, age);
+    }
+
+    private static boolean isPlacing(EntityPlayer p) {
+        EnumHand hand = p.swingingHand == null ? EnumHand.MAIN_HAND : p.swingingHand;
+        boolean block = p.getHeldItem(hand).getItem() instanceof ItemBlock;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (p != mc.player) return block; // у других игроков судим по предмету в руке
+        if (mc.gameSettings.keyBindAttack.isKeyDown()) return false;
+        return block || mc.gameSettings.keyBindUseItem.isKeyDown();
+    }
+
+    /** Установка: рука плавно выносится к месту блока и возвращается, без замаха. */
+    private static void place(ModelBiped m, Joints j, EntityPlayer p, float pitchDeg) {
+        boolean mainRight = p.getPrimaryHand() == EnumHandSide.RIGHT;
+        boolean right = (p.swingingHand == EnumHand.OFF_HAND) != mainRight;
+        ModelRenderer arm = right ? m.bipedRightArm : m.bipedLeftArm;
+        ModelRenderer elbow = right ? j.rightElbow : j.leftElbow;
+
+        float reach = MathHelper.sin(m.swingProgress * (float) Math.PI);
+        float pitch = pitchDeg * 0.017453292F;
+        float side = right ? 1F : -1F;
+
+        // ванильный поворот корпуса при взмахе здесь не нужен
+        m.bipedBody.rotateAngleY = 0F;
+        m.bipedRightArm.rotationPointX = -5F;
+        m.bipedLeftArm.rotationPointX = 5F;
+        m.bipedRightArm.rotationPointZ = m.bipedLeftArm.rotationPointZ = 0F;
+
+        blend(arm, -1.25F + pitch, -side * 0.15F, reach);
+        elbow.rotateAngleX = lerp(elbow.rotateAngleX, -0.25F, reach);
     }
 
     static boolean isClimbing(EntityPlayer p) {
