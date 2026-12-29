@@ -23,7 +23,7 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 
-@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.5",
+@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.6",
      clientSideOnly = true, acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.12.2]", dependencies = "after:mw")
 public class RealWalk {
@@ -77,7 +77,7 @@ public class RealWalk {
             float t = event.getPartialRenderTick();
             float amount = Math.min(1F, p.prevLimbSwingAmount + (p.limbSwingAmount - p.prevLimbSwingAmount) * t);
             float swing = p.limbSwing - p.limbSwingAmount * (1F - t);
-            double bob = Math.abs(Math.sin(swing * 0.6662F)) * amount * RealWalkConfig.bobHeight;
+            double bob = Math.abs(Math.sin(swing * Poser.FREQ)) * amount * RealWalkConfig.bobHeight;
             GlStateManager.translate(0, bob, 0);
         }
     }
