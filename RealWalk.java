@@ -23,11 +23,12 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 
-@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.2",
+@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.4",
      clientSideOnly = true, acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.12.2]", dependencies = "after:mw")
 public class RealWalk {
     public static final String MODID = "realwalk";
+    private boolean pushed;
 
     @Mod.EventHandler
     @SuppressWarnings("rawtypes")
@@ -37,7 +38,9 @@ public class RealWalk {
             RenderPlayer render = entry.getValue();
             try {
                 // поля ищем по типу, а не по имени: в собранной игре имена другие
-                field(ModelBase.class).set(render, new PosedPlayerModel("slim".equals(entry.getKey())));
+                PosedPlayerModel model = new PosedPlayerModel("slim".equals(entry.getKey()));
+                CustomModel.apply(model);
+                field(ModelBase.class).set(render, model);
                 replaceArmor(render, (List) field(List.class).get(render));
             } catch (IllegalAccessException e) {
                 throw new IllegalStateException(e);
@@ -70,6 +73,7 @@ public class RealWalk {
     public void before(RenderPlayerEvent.Pre event) {
         EntityPlayer p = event.getEntityPlayer();
         GlStateManager.pushMatrix();
+        pushed = true;
         faceLadder(p);
         if (p.onGround && !p.isRiding() && !p.isElytraFlying()) {
             float t = event.getPartialRenderTick();
@@ -93,7 +97,9 @@ public class RealWalk {
 
     @SubscribeEvent
     public void after(RenderPlayerEvent.Post event) {
-        GlStateManager.popMatrix();
+        // другой мод мог отменить Pre и всё равно прислать Post
+        if (pushed) GlStateManager.popMatrix();
+        pushed = false;
     }
 }
 
