@@ -1,6 +1,9 @@
 package com.example.realwalk;
 
+import net.minecraft.block.BlockLadder;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.RenderLivingBase;
 import net.minecraft.client.renderer.entity.RenderPlayer;
@@ -20,7 +23,7 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 
-@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.1",
+@Mod(modid = RealWalk.MODID, name = "Real Walk", version = "2.2",
      clientSideOnly = true, acceptableRemoteVersions = "*",
      acceptedMinecraftVersions = "[1.12.2]", dependencies = "after:mw")
 public class RealWalk {
@@ -67,12 +70,24 @@ public class RealWalk {
     public void before(RenderPlayerEvent.Pre event) {
         EntityPlayer p = event.getEntityPlayer();
         GlStateManager.pushMatrix();
+        faceLadder(p);
         if (p.onGround && !p.isRiding() && !p.isElytraFlying()) {
             float t = event.getPartialRenderTick();
             float amount = Math.min(1F, p.prevLimbSwingAmount + (p.limbSwingAmount - p.prevLimbSwingAmount) * t);
             float swing = p.limbSwing - p.limbSwingAmount * (1F - t);
             double bob = Math.abs(Math.sin(swing * 0.6662F)) * amount * RealWalkConfig.bobHeight;
             GlStateManager.translate(0, bob, 0);
+        }
+    }
+
+    /** На лестнице поворачиваем тело лицом к ней. */
+    private static void faceLadder(EntityPlayer p) {
+        if (!Poser.isClimbing(p)) return;
+        BlockPos pos = new BlockPos(p.posX, p.getEntityBoundingBox().minY, p.posZ);
+        IBlockState state = p.world.getBlockState(pos);
+        if (state.getBlock() instanceof BlockLadder) {
+            float yaw = state.getValue(BlockLadder.FACING).getOpposite().getHorizontalAngle();
+            p.renderYawOffset = p.prevRenderYawOffset = yaw;
         }
     }
 
