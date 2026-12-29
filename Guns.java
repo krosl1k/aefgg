@@ -7,7 +7,12 @@ import net.minecraft.util.ResourceLocation;
 import java.util.Locale;
 
 final class Guns {
-    enum Type { NONE, RIFLE, PISTOL }
+    enum Type { NONE, RIFLE, PISTOL, SHOTGUN, SNIPER }
+
+    private static final String[] SHOTGUNS = {"shotgun", "remington870", "remington_870", "mossberg", "spas",
+            "saiga", "aa12", "benelli", "ksg", "m1014", "m870"};
+    private static final String[] SNIPERS = {"sniper", "awp", "awm", "barrett", "m82", "m107", "kar98", "mosin",
+            "svd", "dragunov", "l115", "intervention", "cheytac", "m40a", "m24"};
 
     static Type typeOf(ItemStack stack) {
         if (stack.isEmpty()) return Type.NONE;
@@ -25,9 +30,16 @@ final class Guns {
         if (!gun) return Type.NONE;
 
         String path = id.getResourcePath().toLowerCase(Locale.ROOT);
-        for (String part : RealWalkConfig.pistolNames) {
-            if (path.contains(part)) return Type.PISTOL;
-        }
+        if (contains(path, RealWalkConfig.pistolNames)) return Type.PISTOL;
+        if (contains(path, SHOTGUNS)) return Type.SHOTGUN;
+        if (contains(path, SNIPERS)) return Type.SNIPER;
         return Type.RIFLE;
+    }
+
+    private static boolean contains(String path, String[] parts) {
+        for (String part : parts) {
+            if (path.contains(part)) return true;
+        }
+        return false;
     }
 }
