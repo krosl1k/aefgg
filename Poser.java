@@ -97,7 +97,7 @@ final class Poser {
         float armStep = MathHelper.cos(phase - 0.3F);
         float keepR = m.rightArmPose == ModelBiped.ArmPose.EMPTY ? 1F : 0.5F;
         float keepL = m.leftArmPose == ModelBiped.ArmPose.EMPTY ? 1F : 0.5F;
-        float armSwing = (0.5F + 1.0F * s.run) * amount * (1F - 0.5F * c);
+        float armSwing = (0.5F + 0.55F * s.run) * amount * (1F - 0.5F * c);
         m.bipedRightArm.rotateAngleX += -armStep * armSwing - (-vanillaStep * amount * keepR);
         m.bipedLeftArm.rotateAngleX += armStep * armSwing - (vanillaStep * amount * keepL);
         if (p.isSneaking()) { // убираем ванильный сдвиг рук в приседе
@@ -106,15 +106,15 @@ final class Poser {
         }
         m.bipedRightArm.rotateAngleX -= 0.35F * c;
         m.bipedLeftArm.rotateAngleX -= 0.35F * c;
-        m.bipedRightArm.rotateAngleZ += 0.04F + 0.18F * c;
-        m.bipedLeftArm.rotateAngleZ -= 0.04F + 0.18F * c;
+        m.bipedRightArm.rotateAngleZ += 0.04F - 0.06F * s.run * amount + 0.18F * c;
+        m.bipedLeftArm.rotateAngleZ -= 0.04F - 0.06F * s.run * amount + 0.18F * c;
         // в прыжке руки взлетают вверх, при падении расходятся в стороны
         m.bipedRightArm.rotateAngleX -= 0.9F * rise + 0.3F * fall;
         m.bipedLeftArm.rotateAngleX -= 0.9F * rise + 0.3F * fall;
         m.bipedRightArm.rotateAngleZ += 0.25F * rise + 0.75F * fall;
         m.bipedLeftArm.rotateAngleZ -= 0.25F * rise + 0.75F * fall;
 
-        float relaxed = lerp(-0.15F - 0.2F * amount - 0.55F * s.run * amount, -0.75F, c);
+        float relaxed = lerp(-0.15F - 0.2F * amount - 0.25F * s.run * amount, -0.75F, c);
         if (m.rightArmPose != ModelBiped.ArmPose.BOW_AND_ARROW) {
             j.rightElbow.rotateAngleX = relaxed - Math.max(0F, armStep) * (0.45F - 0.25F * s.run) * amount;
         }
