@@ -36,43 +36,15 @@ final class Limbs {
         return joint;
     }
 
-    static ModelBase modelOf(ModelRenderer part) {
-        return drawerOf(part).model;
-    }
-
-    /** Заменяет встроенные половины кубами из файла; скругление сустава берёт размеры первого куба. */
-    static void custom(ModelRenderer upper, ModelRenderer lower, float x, int width, int depth,
-                       float delta, int u, int v) {
-        Drawer d = drawerOf(upper);
-        d.shin = lower;
-        d.x = x;
-        d.width = width;
-        d.depth = depth;
-        d.delta = delta;
-        d.u = u;
-        d.v = v;
-    }
-
-    private static Drawer drawerOf(ModelRenderer part) {
-        for (ModelRenderer child : part.childModels) {
-            if (child instanceof Drawer) return (Drawer) child;
-        }
-        throw new IllegalStateException("limb is not split");
-    }
-
     private static final class Drawer extends ModelRenderer {
         private final ModelRenderer joint;
-        private final ModelBase model;
-        private ModelRenderer shin; // нижняя половина своей модели, иначе null
-        private int u, v, width, depth = 4;
-        private float x, delta;
-        private final float y;
+        private final int u, v, width;
+        private final float x, y, delta;
         private final boolean mirror;
 
         Drawer(ModelBase model, ModelRenderer joint, int u, int v, float x, float y,
                int width, float delta, boolean mirror) {
             super(model);
-            this.model = model;
             this.joint = joint;
             this.u = u;
             this.v = v;
@@ -88,14 +60,13 @@ final class Limbs {
             float angle = MathHelper.clamp(joint.rotateAngleX, -2.2F, 2.2F);
             BufferBuilder buffer = Tessellator.getInstance().getBuffer();
 
-            if (shin == null) half(buffer, scale, true);
+            half(buffer, scale, true);
             if (Math.abs(angle) > 0.02F) elbowCap(buffer, scale, angle);
             float jy = joint.rotationPointY * scale;
             GlStateManager.pushMatrix();
             GlStateManager.translate(0F, jy, 0F);
             GlStateManager.rotate((float) Math.toDegrees(angle), 1F, 0F, 0F);
-            if (shin == null) half(buffer, scale, false);
-            else shin.render(scale);
+            half(buffer, scale, false);
             GlStateManager.popMatrix();
         }
 
@@ -129,11 +100,11 @@ final class Limbs {
         /** Дуга от края верхней половины до края нижней на внешней стороне сгиба. */
         private void elbowCap(BufferBuilder buffer, float scale, float angle) {
             float side = angle < 0F ? 1F : -1F;
-            float r = side * (depth / 2F + delta);
+            float r = side * (2F + delta);
             float x1 = x - delta, x2 = x + width + delta;
             float jy = y + 6F;
-            int rowV = v + depth + 5;
-            int backU = u + depth + width + depth, frontU = u + depth;
+            int rowV = v + 4 + 5;
+            int backU = u + 4 + width + 4, frontU = u + 4;
             int faceU = side > 0F ? backU : frontU;
             int steps = 6;
             for (int n = 0; n < steps; n++) {
@@ -146,9 +117,9 @@ final class Limbs {
                         0F, -side * MathHelper.sin(mid), side * MathHelper.cos(mid),
                         vert(x2, y0, z0), vert(x1, y0, z0), vert(x1, y1, z1), vert(x2, y1, z1));
                 // боковые стороны сустава
-                oriented(buffer, scale, u, rowV, u + depth, rowV + 2, -1F, 0F, 0F,
+                oriented(buffer, scale, u, rowV, u + 4, rowV + 2, -1F, 0F, 0F,
                         vert(x1, jy, 0F), vert(x1, y0, z0), vert(x1, y1, z1), vert(x1, jy, 0F));
-                oriented(buffer, scale, u + depth + width, rowV, u + depth + width + depth, rowV + 2, 1F, 0F, 0F,
+                oriented(buffer, scale, u + 4 + width, rowV, u + 4 + width + 4, rowV + 2, 1F, 0F, 0F,
                         vert(x2, jy, 0F), vert(x2, y0, z0), vert(x2, y1, z1), vert(x2, jy, 0F));
             }
         }
