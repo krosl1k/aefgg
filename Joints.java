@@ -13,7 +13,12 @@ final class Joints {
         this.leftKnee = leftKnee;
     }
 
+    /** Наклон предмета в кисти (для меча). */
+    float wristX, wristZ;
+    boolean wristRight;
+
     void straighten() {
+        wristX = wristZ = 0F;
         rightElbow.rotateAngleX = leftElbow.rotateAngleX = 0F;
         rightKnee.rotateAngleX = leftKnee.rotateAngleX = 0F;
     }
