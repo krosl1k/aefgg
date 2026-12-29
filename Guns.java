@@ -9,6 +9,10 @@ import java.util.Locale;
 final class Guns {
     enum Type { NONE, RIFLE, PISTOL, SHOTGUN, SNIPER }
 
+    private static final String[] PISTOLS = {"pistol", "glock", "1911", "deagle", "deserteagle", "desert_eagle",
+            "makarov", "p226", "p220", "p250", "p2000", "p99", "usp", "beretta", "m9a", "fiveseven", "five_seven",
+            "revolver", "python", "magnum", "walther", "ppk", "mp443", "tt33", "tokarev", "cz75", "mk23",
+            "luger", "g17", "g18", "g19", "anaconda"};
     private static final String[] SHOTGUNS = {"shotgun", "remington870", "remington_870", "mossberg", "spas",
             "saiga", "aa12", "benelli", "ksg", "m1014", "m870"};
     private static final String[] SNIPERS = {"sniper", "awp", "awm", "barrett", "m82", "m107", "kar98", "mosin",
@@ -30,7 +34,9 @@ final class Guns {
         if (!gun) return Type.NONE;
 
         String path = id.getResourcePath().toLowerCase(Locale.ROOT);
-        if (contains(path, RealWalkConfig.pistolNames)) return Type.PISTOL;
+        if (path.equals("m9") || contains(path, PISTOLS) || contains(path, RealWalkConfig.pistolNames)) {
+            return Type.PISTOL;
+        }
         if (contains(path, SHOTGUNS)) return Type.SHOTGUN;
         if (contains(path, SNIPERS)) return Type.SNIPER;
         return Type.RIFLE;
