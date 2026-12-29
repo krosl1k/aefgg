@@ -59,5 +59,13 @@ class PosedPlayerModel extends ModelPlayer {
         GlStateManager.translate(0F, y, 0F);
         GlStateManager.rotate((float) Math.toDegrees(elbow.rotateAngleX), 1F, 0F, 0F);
         GlStateManager.translate(0F, -y, 0F);
+
+        if (skin.wristRight == (side == EnumHandSide.RIGHT) && (skin.wristX != 0F || skin.wristZ != 0F)) {
+            float hand = 9F * scale;
+            GlStateManager.translate(0F, hand, 0F);
+            GlStateManager.rotate((float) Math.toDegrees(skin.wristZ), 0F, 0F, 1F);
+            GlStateManager.rotate((float) Math.toDegrees(skin.wristX), 1F, 0F, 0F);
+            GlStateManager.translate(0F, -hand, 0F);
+        }
     }
 }
