@@ -24,7 +24,7 @@ final class Poser {
     static final float FREQ = 0.38F;
     /** Сколько тиков держать боевую стойку после последнего удара (20 тиков = 1 секунда). */
     private static final float GUARD_TICKS = 70F;
-    private static final class State { boolean placing; float age, run, gun, crouch, air, climb, fist, lastSwing, guardUntil, dir = 1F; int combo = -1, slash; float chop = -1F; float land, torch; boolean torchRight; Guns.Type last = Guns.Type.RIFLE; }
+    private static final class State { boolean placing; float age, run, gun, crouch, air, climb, fist, lastSwing, guardUntil, dir = 1F; int combo = -1, slash; float chop = -1F; float melee = -1F; Melee.Type meleeType = Melee.Type.NONE; int meleeCount; float land, torch; boolean torchRight; Guns.Type last = Guns.Type.RIFLE; }
     private static final Map<EntityPlayer, State> STATES = new WeakHashMap<>();
 
     /** Вызывается после ванильной позы и поверх неё. */
@@ -163,6 +163,18 @@ final class Poser {
         ItemStack swung = p.getHeldItem(p.swingingHand == null ? EnumHand.MAIN_HAND : p.swingingHand);
         boolean sword = swung.getItem() instanceof ItemSword;
         boolean iron = swung.getItem() == Items.IRON_SWORD;
+        // бита, сковорода и нож: своя анимация, которая доигрывает и после ванильного взмаха
+        Melee.Type weapon = Melee.of(swung);
+        if (weapon != Melee.Type.NONE) {
+            sword = false;
+            if (sp > 0F && !s.placing && (s.lastSwing <= 0F || sp < s.lastSwing - 0.2F)
+                    && (s.melee < 0F || age - s.melee > weapon.ticks * 0.6F)) {
+                s.melee = age;
+                s.meleeType = weapon;
+                s.meleeCount++;
+            }
+        }
+        if (s.melee >= 0F && (weapon != s.meleeType || age - s.melee >= s.meleeType.ticks)) s.melee = -1F;
         if (sword && sp > 0F && (s.lastSwing <= 0F || sp < s.lastSwing - 0.2F)) {
             s.slash++;
             if (iron && (s.chop < 0F || age - s.chop > CHOP_TICKS * 0.6F)) s.chop = age;
@@ -195,6 +207,9 @@ final class Poser {
 
         if (s.gun > 0F) holdGun(m, j, p, s, step * amount, age, yawDeg, pitchDeg);
         if (s.chop >= 0F) machete(m, j, p, (age - s.chop) / CHOP_TICKS);
+        if (s.melee >= 0F && s.gun < 0.5F) {
+            Melee.apply(m, j, p, s.meleeType, (age - s.melee) / s.meleeType.ticks, s.meleeCount, pitchDeg);
+        }
         if (s.climb > 0F) climb(m, j, p, s.climb, age);
     }
 
