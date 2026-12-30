@@ -471,7 +471,12 @@ final class Poser {
         support.rotationPointZ = lerp(support.rotationPointZ, 0F, w);
 
         if (s.last == Guns.Type.PISTOL) {
-            // одна рука: вторую не трогаем, она двигается как обычно
+            // одна рука. Вторую задаём заново: при выстреле игра или оружейный мод
+            // могут сами поставить её на оружие
+            float free = side * step * lerp(0.5F, 0.9F, r) - 0.35F * s.crouch;
+            blend(support, free, 0F, w);
+            support.rotateAngleZ = lerp(support.rotateAngleZ, -side * 0.05F, w);
+            supElbow.rotateAngleX = lerp(supElbow.rotateAngleX, lerp(-0.2F, -0.7F, Math.max(r, s.crouch)), w);
             float x = lerp(-1.5F + pitch, 0.15F + step * 0.2F, r);
             float y = lerp(yaw - side * 0.08F, 0F, r);
             blend(main, x, y, w);
